@@ -19,6 +19,7 @@
     let
       systems = [ "x86_64-linux" ];
       forAllSystems = nixpkgs.lib.genAttrs systems;
+      rustChannel = (builtins.fromTOML (builtins.readFile ./rust-toolchain.toml)).toolchain.channel;
     in
     {
       devShells = forAllSystems (
@@ -29,7 +30,18 @@
             overlays = [ rust-overlay.overlays.default ];
           };
 
-          rustToolchain = pkgs.rust-bin.stable."1.94.0".default.override {
+          matchingRustVersions = builtins.filter (version: pkgs.lib.hasPrefix "${rustChannel}." version) (
+            builtins.attrNames pkgs.rust-bin.stable
+          );
+          rustVersion =
+            if builtins.hasAttr rustChannel pkgs.rust-bin.stable then
+              rustChannel
+            else if matchingRustVersions == [ ] then
+              throw "rust-overlay does not provide Rust ${rustChannel}"
+            else
+              pkgs.lib.last (builtins.sort pkgs.lib.versionOlder matchingRustVersions);
+
+          rustToolchain = pkgs.rust-bin.stable.${rustVersion}.default.override {
             extensions = [
               "clippy"
               "rust-analyzer"
