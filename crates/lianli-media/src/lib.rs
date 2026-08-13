@@ -89,24 +89,6 @@ pub fn prepare_media_asset(
                 frame: Arc::new(frame),
             })
         }
-        MediaType::Color if h264 => {
-            let rgb = cfg.rgb.ok_or(MediaError::InvalidConfig(
-                "color entry requires an 'rgb' field".into(),
-            ))?;
-            let temp = TempDir::new()?;
-            let jpeg_path = temp.path().join("color.jpg");
-            std::fs::write(&jpeg_path, image::build_color_frame(rgb, screen))?;
-            let fps = cfg.fps.unwrap_or(default_fps).min(fps_cap).max(1.0);
-            let (h264_path, h264_temp, encoded_fps) =
-                video::encode_h264(&jpeg_path, fps, cfg.orientation, screen)?;
-            drop(temp);
-            Ok(MediaAssetKind::H264Stream {
-                path: h264_path,
-                looping: true,
-                fps: encoded_fps,
-                _temp: Arc::new(h264_temp),
-            })
-        }
         MediaType::Color => {
             let rgb = cfg.rgb.ok_or(MediaError::InvalidConfig(
                 "color entry requires an 'rgb' field".into(),
@@ -214,5 +196,31 @@ pub fn prepare_media_asset(
             )?;
             Ok(MediaAssetKind::Custom { asset })
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn h264_screens_use_static_frames_for_solid_colors() {
+        let cfg: LcdConfig = serde_json::from_value(serde_json::json!({
+            "index": 0,
+            "serial": null,
+            "type": "color",
+            "path": null,
+            "fps": 24.0,
+            "rgb": [0, 0, 0]
+        }))
+        .unwrap();
+
+        let asset =
+            prepare_media_asset(&cfg, 24.0, &ScreenInfo::AIO_LCD_480, true, &[], &[]).unwrap();
+
+        let MediaAssetKind::Static { frame } = asset else {
+            panic!("solid colors must bypass the H.264 video pipeline");
+        };
+        assert!(frame.starts_with(&[0xff, 0xd8]));
     }
 }
