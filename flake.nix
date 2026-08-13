@@ -66,18 +66,20 @@
           ];
         };
 
+      rustBuildToolchainFor = pkgs: pkgs.rust-bin.stable."1.94.0".minimal;
+
       packageFor =
         system:
         let
           pkgs = pkgsFor system;
-          rustToolchain = rustToolchainFor pkgs;
+          rustBuildToolchain = rustBuildToolchainFor pkgs;
         in
         pkgs.callPackage ./nix/package.nix {
           src = self;
-          inherit hdiffpatch tinyuz;
+          inherit hdiffpatch rustBuildToolchain tinyuz;
           rustPlatform = pkgs.makeRustPlatform {
-            cargo = rustToolchain;
-            rustc = rustToolchain;
+            cargo = rustBuildToolchain;
+            rustc = rustBuildToolchain;
           };
         };
     in

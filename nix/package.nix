@@ -21,11 +21,13 @@
   npm-lockfile-fix,
   patchelf,
   pciutils,
+  removeReferencesTo,
   runCommand,
   udev,
   webkitgtk_4_1,
   src,
   hdiffpatch,
+  rustBuildToolchain,
   tinyuz,
 }:
 
@@ -93,6 +95,7 @@ rustPlatform.buildRustPackage {
     nasm
     patchelf
     pkg-config
+    removeReferencesTo
     rustPlatform.bindgenHook
     wrapGAppsHook3
   ];
@@ -138,7 +141,12 @@ rustPlatform.buildRustPackage {
     "lianli-daemon"
   ];
 
-  postInstall = ''
+  # cargoInstallHook also installs the GUI crate's unused cdylib/staticlib.
+  # Those artifacts retain references to the build toolchain and would pull
+  # Rust into every runtime closure. Install only the two executable products.
+  installPhase = ''
+    runHook preInstall
+
     install -Dm755 \
       target/${stdenv.hostPlatform.rust.rustcTarget}/release/lianli-daemon \
       $out/bin/lianli-daemon
@@ -164,6 +172,8 @@ rustPlatform.buildRustPackage {
       $out/share/icons/hicolor/128x128/apps/com.sgtaziz.lianlilinux.png
     install -Dm644 crates/lianli-gui/src-tauri/icons/128x128@2x.png \
       $out/share/icons/hicolor/256x256/apps/com.sgtaziz.lianlilinux.png
+
+    runHook postInstall
   '';
 
   postFixup = ''
@@ -175,7 +185,14 @@ rustPlatform.buildRustPackage {
           pciutils
         ]
       }
+
+    # Rust embeds standard-library source paths for panic diagnostics. They are
+    # never read at runtime, but their store hash would retain the full compiler
+    # and documentation toolchain in every system closure.
+    find $out/bin -type f -exec remove-references-to -t ${rustBuildToolchain} {} +
   '';
+
+  disallowedReferences = [ rustBuildToolchain ];
 
   meta = {
     description = "Linux control suite for Lian Li fans, RGB, and LCD devices";
