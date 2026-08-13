@@ -121,6 +121,10 @@ impl ServiceManager {
 
     pub(super) fn refresh_targets(&mut self) {
         if self.media_assets.is_empty() {
+            let mut targets = self.targets.lock();
+            for (_, mut target) in targets.drain() {
+                target.stop();
+            }
             return;
         }
 
