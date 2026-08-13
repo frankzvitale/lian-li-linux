@@ -101,6 +101,28 @@ impl Ene6k77Model {
         }
     }
 
+    /// Convert the shared 0-255 PWM duty to this controller's native speed byte.
+    ///
+    /// ENE controllers use model-specific RPM curves whose active range ends at
+    /// 100. A wire value of 1 is the controller's explicit stop command and must
+    /// bypass the curve.
+    pub fn fan_speed_byte(&self, duty: u8) -> u8 {
+        if duty <= 1 {
+            return duty;
+        }
+
+        let duty = u32::from(duty);
+        let (base_rpm_x2, rpm_per_percent_x2, range_rpm_x2) = match self {
+            Self::SlFan | Self::AlFan | Self::SlRedragon => (1600, 22, 38),
+            Self::SlInfinity => (400, 38, 42),
+            Self::SlV2Fan | Self::AlV2Fan | Self::SlV2aFan => (500, 35, 40),
+        };
+
+        let numerator = base_rpm_x2 * 255 + rpm_per_percent_x2 * duty * 100;
+        let denominator = range_rpm_x2 * 255;
+        (numerator / denominator) as u8
+    }
+
     /// Expected `(MajorID, MinorID)` pairs from the firmware-version response.
     /// Some variants accept multiple MinorIDs (e.g. SLV2Fan accepts 0xC5 and 0xC7).
     pub fn expected_firmware_ids(&self) -> &'static [(u8, u8)] {
@@ -227,6 +249,49 @@ mod tests {
             major_id: if model.uses_double_port() { 0x80 } else { 0x64 },
             minor_id,
             fine_tune,
+        }
+    }
+
+    #[test]
+    fn fan_speed_bytes_preserve_stop_values() {
+        for model in [
+            Ene6k77Model::SlFan,
+            Ene6k77Model::AlFan,
+            Ene6k77Model::SlInfinity,
+            Ene6k77Model::SlV2Fan,
+            Ene6k77Model::AlV2Fan,
+            Ene6k77Model::SlV2aFan,
+            Ene6k77Model::SlRedragon,
+        ] {
+            assert_eq!(model.fan_speed_byte(0), 0);
+            assert_eq!(model.fan_speed_byte(1), 1);
+        }
+    }
+
+    #[test]
+    fn fan_speed_bytes_scale_to_model_native_ranges() {
+        for model in [
+            Ene6k77Model::SlFan,
+            Ene6k77Model::AlFan,
+            Ene6k77Model::SlRedragon,
+        ] {
+            assert_eq!(model.fan_speed_byte(2), 42);
+            assert_eq!(model.fan_speed_byte(128), 71);
+            assert_eq!(model.fan_speed_byte(255), 100);
+        }
+
+        assert_eq!(Ene6k77Model::SlInfinity.fan_speed_byte(2), 10);
+        assert_eq!(Ene6k77Model::SlInfinity.fan_speed_byte(128), 54);
+        assert_eq!(Ene6k77Model::SlInfinity.fan_speed_byte(255), 100);
+
+        for model in [
+            Ene6k77Model::SlV2Fan,
+            Ene6k77Model::AlV2Fan,
+            Ene6k77Model::SlV2aFan,
+        ] {
+            assert_eq!(model.fan_speed_byte(2), 13);
+            assert_eq!(model.fan_speed_byte(128), 56);
+            assert_eq!(model.fan_speed_byte(255), 100);
         }
     }
 
