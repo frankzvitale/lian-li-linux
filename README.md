@@ -205,6 +205,27 @@ systemctl --user enable --now lianli-daemon.service
 
 ### From Source
 
+#### Nix development shell
+
+The repository provides a pinned development shell with the Rust, Node.js,
+Tauri, media, USB, and native library dependencies needed by the backend and
+frontend. With direnv and nix-direnv installed, allow the checked-in `.envrc`:
+
+```bash
+direnv allow
+```
+
+Without direnv, enter it directly:
+
+```bash
+nix develop
+```
+
+Initialize the required submodules once, then use the normal Cargo and npm
+commands documented below.
+
+#### Other distributions
+
 1) Clone the repo and submodules:
 ```bash
 git clone --recurse-submodules https://github.com/sgtaziz/lian-li-linux.git && cd lian-li-linux
