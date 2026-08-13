@@ -4,51 +4,94 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
+    hdiffpatch = {
+      url = "github:sisong/HDiffPatch/3b9dca715ca492873bf2c49e22e5d5b7d2a78620";
+      flake = false;
+    };
+
     rust-overlay = {
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    tinyuz = {
+      url = "github:sisong/tinyuz/1d74ffa4d453796df352df470733f45dfa099bb1";
+      flake = false;
     };
   };
 
   outputs =
     {
+      self,
+      hdiffpatch,
       nixpkgs,
       rust-overlay,
+      tinyuz,
       ...
     }:
     let
       systems = [ "x86_64-linux" ];
       forAllSystems = nixpkgs.lib.genAttrs systems;
       rustChannel = (builtins.fromTOML (builtins.readFile ./rust-toolchain.toml)).toolchain.channel;
+
+      pkgsFor =
+        system:
+        import nixpkgs {
+          inherit system;
+          overlays = [ rust-overlay.overlays.default ];
+        };
+
+      rustVersionFor =
+        pkgs:
+        let
+          matchingVersions = builtins.filter (version: pkgs.lib.hasPrefix "${rustChannel}." version) (
+            builtins.attrNames pkgs.rust-bin.stable
+          );
+        in
+        if builtins.hasAttr rustChannel pkgs.rust-bin.stable then
+          rustChannel
+        else if matchingVersions == [ ] then
+          throw "rust-overlay does not provide Rust ${rustChannel}"
+        else
+          pkgs.lib.last (builtins.sort pkgs.lib.versionOlder matchingVersions);
+
+      rustToolchainFor =
+        pkgs:
+        pkgs.rust-bin.stable.${rustVersionFor pkgs}.default.override {
+          extensions = [
+            "clippy"
+            "rust-analyzer"
+            "rust-src"
+            "rustfmt"
+          ];
+        };
+
+      packageFor =
+        system:
+        let
+          pkgs = pkgsFor system;
+          rustToolchain = rustToolchainFor pkgs;
+        in
+        pkgs.callPackage ./nix/package.nix {
+          src = self;
+          inherit hdiffpatch tinyuz;
+          rustPlatform = pkgs.makeRustPlatform {
+            cargo = rustToolchain;
+            rustc = rustToolchain;
+          };
+        };
     in
     {
+      packages = forAllSystems (system: rec {
+        default = lian-li-linux;
+        lian-li-linux = packageFor system;
+      });
+
       devShells = forAllSystems (
         system:
         let
-          pkgs = import nixpkgs {
-            inherit system;
-            overlays = [ rust-overlay.overlays.default ];
-          };
-
-          matchingRustVersions = builtins.filter (version: pkgs.lib.hasPrefix "${rustChannel}." version) (
-            builtins.attrNames pkgs.rust-bin.stable
-          );
-          rustVersion =
-            if builtins.hasAttr rustChannel pkgs.rust-bin.stable then
-              rustChannel
-            else if matchingRustVersions == [ ] then
-              throw "rust-overlay does not provide Rust ${rustChannel}"
-            else
-              pkgs.lib.last (builtins.sort pkgs.lib.versionOlder matchingRustVersions);
-
-          rustToolchain = pkgs.rust-bin.stable.${rustVersion}.default.override {
-            extensions = [
-              "clippy"
-              "rust-analyzer"
-              "rust-src"
-              "rustfmt"
-            ];
-          };
+          pkgs = pkgsFor system;
+          rustToolchain = rustToolchainFor pkgs;
 
           # nixpkgs' evdi output provides the link-time name but omits the
           # SONAME requested by built binaries. Supply both names so `cargo

@@ -1,5 +1,22 @@
 {
   "nodes": {
+    "hdiffpatch": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1785477210,
+        "narHash": "sha256-8bDefNdKO9bLJzENY1OEap7tTSzI7C/oUECgXBJSiEE=",
+        "owner": "sisong",
+        "repo": "HDiffPatch",
+        "rev": "3b9dca715ca492873bf2c49e22e5d5b7d2a78620",
+        "type": "github"
+      },
+      "original": {
+        "owner": "sisong",
+        "repo": "HDiffPatch",
+        "rev": "3b9dca715ca492873bf2c49e22e5d5b7d2a78620",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1786384358,
@@ -18,8 +35,10 @@
     },
     "root": {
       "inputs": {
+        "hdiffpatch": "hdiffpatch",
         "nixpkgs": "nixpkgs",
-        "rust-overlay": "rust-overlay"
+        "rust-overlay": "rust-overlay",
+        "tinyuz": "tinyuz"
       }
     },
     "rust-overlay": {
@@ -39,6 +58,23 @@
       "original": {
         "owner": "oxalica",
         "repo": "rust-overlay",
+        "type": "github"
+      }
+    },
+    "tinyuz": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1778412440,
+        "narHash": "sha256-3z4Plo3ANxP2PuBPD/Qutjk7Qi+Qs6ufpUJojThEuMY=",
+        "owner": "sisong",
+        "repo": "tinyuz",
+        "rev": "1d74ffa4d453796df352df470733f45dfa099bb1",
+        "type": "github"
+      },
+      "original": {
+        "owner": "sisong",
+        "repo": "tinyuz",
+        "rev": "1d74ffa4d453796df352df470733f45dfa099bb1",
         "type": "github"
       }
     }
