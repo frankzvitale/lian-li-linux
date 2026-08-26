@@ -171,7 +171,10 @@ pub(super) fn encoder_codec_args_file(
     match kind {
         EncoderKind::Libx264 => {
             args.extend(["-preset".into(), "ultrafast".into()]);
-            args.extend(["-x264opts".into(), "bframes=0".into()]);
+            args.extend(["-x264opts".into(), "bframes=0:slices=1:aud=1".into()]);
+            args.extend(["-g".into(), fps_str.into()]);
+            args.extend(["-keyint_min".into(), fps_str.into()]);
+            args.extend(["-sc_threshold".into(), "0".into()]);
             args.extend(["-threads".into(), "4".into()]);
         }
         EncoderKind::Nvenc => {
@@ -303,5 +306,22 @@ fn run_encode(
     } else {
         let stderr = String::from_utf8_lossy(&output_result.stderr);
         Err(stderr.trim().to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{encoder_codec_args_file, EncoderKind};
+
+    #[test]
+    fn libx264_file_stream_has_controller_safe_boundaries() {
+        let args = encoder_codec_args_file(EncoderKind::Libx264, "24", "1000000");
+
+        assert!(args
+            .windows(2)
+            .any(|pair| { pair == ["-x264opts", "bframes=0:slices=1:aud=1"] }));
+        assert!(args.windows(2).any(|pair| pair == ["-g", "24"]));
+        assert!(args.windows(2).any(|pair| pair == ["-keyint_min", "24"]));
+        assert!(args.windows(2).any(|pair| pair == ["-sc_threshold", "0"]));
     }
 }
