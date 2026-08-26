@@ -332,6 +332,7 @@ pub(crate) struct ActiveTarget {
     pub(super) frame_counter: u64,
     pub(super) consecutive_errors: u32,
     recovery_stop: Arc<AtomicBool>,
+    recovery_suspended: Arc<AtomicBool>,
     recovery_thread: Option<JoinHandle<()>>,
 }
 
@@ -348,6 +349,7 @@ impl ActiveTarget {
     ) -> Self {
         let media = make_frame_source(Arc::clone(&asset), tx.clone(), &lcd, &screen, custom_h264);
         let recovery_stop = Arc::new(AtomicBool::new(false));
+        let recovery_suspended = Arc::new(AtomicBool::new(media.is_autonomous()));
         let recovery_thread = match &lcd {
             LcdBackend::HidLcd(d) => {
                 if !d.lock().supports_c_command() {
@@ -355,6 +357,7 @@ impl ActiveTarget {
                 } else {
                     let lcd = Arc::clone(d);
                     let stop = Arc::clone(&recovery_stop);
+                    let suspended = Arc::clone(&recovery_suspended);
                     let recovery_tx = tx.clone();
                     Some(thread::spawn(move || {
                         use lianli_devices::traits::RecoveryAction;
@@ -363,18 +366,23 @@ impl ActiveTarget {
                             if stop.load(Ordering::Relaxed) {
                                 break;
                             }
-                            match lcd.lock().check_and_recover_lcd() {
-                                Ok(RecoveryAction::Recovered) => {
-                                    if let Some(tx) = &recovery_tx {
-                                        tx.send(DaemonEvent::RecreateMedia {
-                                            target_index: index,
-                                        })
-                                        .ok();
+                            if suspended.load(Ordering::Relaxed) {
+                                continue;
+                            }
+                            if let Some(mut guard) = lcd.try_lock() {
+                                match guard.check_and_recover_lcd() {
+                                    Ok(RecoveryAction::Recovered) => {
+                                        if let Some(tx) = &recovery_tx {
+                                            tx.send(DaemonEvent::RecreateMedia {
+                                                target_index: index,
+                                            })
+                                            .ok();
+                                        }
                                     }
-                                }
-                                Ok(RecoveryAction::NoChange) => {}
-                                Err(e) => {
-                                    debug!("LCD[{index}] health check error: {e:#}");
+                                    Ok(RecoveryAction::NoChange) => {}
+                                    Err(e) => {
+                                        debug!("LCD[{index}] health check error: {e:#}");
+                                    }
                                 }
                             }
                         }
@@ -395,6 +403,7 @@ impl ActiveTarget {
             frame_counter: 0,
             consecutive_errors: 0,
             recovery_stop,
+            recovery_suspended,
             recovery_thread,
         }
     }
@@ -413,6 +422,8 @@ impl ActiveTarget {
         self.asset = Arc::clone(&asset);
         self.custom_h264 = custom_h264;
         self.media = make_frame_source(asset, tx, &self.lcd, &self.screen, custom_h264);
+        self.recovery_suspended
+            .store(self.media.is_autonomous(), Ordering::Relaxed);
         self.frame_counter = 0;
         info!(
             "[devices] LCD[{}] media swapped (keeping transport)",
@@ -439,6 +450,8 @@ impl ActiveTarget {
             &self.screen,
             custom_h264,
         );
+        self.recovery_suspended
+            .store(self.media.is_autonomous(), Ordering::Relaxed);
         self.frame_counter = 0;
         info!(
             "[devices] LCD[{}] custom_h264 -> {custom_h264} (frame source rebuilt)",
