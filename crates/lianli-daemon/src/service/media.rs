@@ -38,12 +38,36 @@ fn asset_cache_key(
     format!("{base}|tpl:{body}")
 }
 
+fn resolve_screen(
+    serial: Option<&str>,
+    index: Option<usize>,
+    candidates: &[(String, ScreenInfo)],
+) -> ScreenInfo {
+    serial
+        .and_then(|serial| {
+            let serial = hid_id_norm(serial);
+            candidates
+                .iter()
+                .find(|(id, _)| id == serial)
+                .map(|(_, screen)| *screen)
+        })
+        .or_else(|| {
+            index
+                .and_then(|index| candidates.get(index))
+                .map(|(_, screen)| *screen)
+        })
+        .unwrap_or(ScreenInfo::WIRELESS_LCD)
+}
+
 impl ServiceManager {
     pub(super) fn prepare_media_assets(&mut self, tx: Sender<DaemonEvent>) {
-        let screen_map: HashMap<String, ScreenInfo> = enumerate_devices()
+        let screen_candidates: Vec<(String, ScreenInfo)> = enumerate_devices()
             .unwrap_or_default()
             .into_iter()
             .filter_map(|det| {
+                if !is_streamable_lcd(det.family) {
+                    return None;
+                }
                 let screen = screen_info_for(det.family)?;
                 let id = hid_id_norm(&det.device_id()).to_string();
                 Some((id, screen))
@@ -57,11 +81,8 @@ impl ServiceManager {
 
         if let Some(cfg) = &self.config {
             for (idx, device) in cfg.lcds.iter().enumerate() {
-                let screen = device
-                    .serial
-                    .as_ref()
-                    .and_then(|s| screen_map.get(hid_id_norm(s)).copied())
-                    .unwrap_or(ScreenInfo::WIRELESS_LCD);
+                let screen =
+                    resolve_screen(device.serial.as_deref(), device.index, &screen_candidates);
                 let cfg_key =
                     asset_cache_key(device, &user_templates, &all_sensors, cfg.default_fps);
                 let device_id = device.device_id();
@@ -516,6 +537,14 @@ fn lcd_backend_kind(family: DeviceFamily) -> Option<LcdBackendKind> {
 #[cfg(test)]
 mod tests {
     use lianli_shared::device_id::KNOWN_DEVICES;
+    use lianli_shared::screen::ScreenInfo;
+
+    fn screen_candidates() -> Vec<(String, ScreenInfo)> {
+        vec![
+            ("first".to_string(), ScreenInfo::TLLCD),
+            ("second".to_string(), ScreenInfo::AIO_LCD_480),
+        ]
+    }
 
     #[test]
     fn all_streamable_lcds_have_backends() {
@@ -532,6 +561,32 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn screen_resolution_prefers_serial_over_index() {
+        let candidates = screen_candidates();
+        assert_eq!(
+            super::resolve_screen(Some("hid:second"), Some(0), &candidates),
+            ScreenInfo::AIO_LCD_480
+        );
+    }
+
+    #[test]
+    fn screen_resolution_falls_back_to_index() {
+        let candidates = screen_candidates();
+        assert_eq!(
+            super::resolve_screen(Some("missing"), Some(0), &candidates),
+            ScreenInfo::TLLCD
+        );
+    }
+
+    #[test]
+    fn screen_resolution_defaults_for_unknown_device() {
+        assert_eq!(
+            super::resolve_screen(Some("missing"), Some(4), &screen_candidates()),
+            ScreenInfo::WIRELESS_LCD
+        );
     }
 }
 
