@@ -66,7 +66,7 @@
           ];
         };
 
-      rustBuildToolchainFor = pkgs: pkgs.rust-bin.stable."1.94.0".minimal;
+      rustBuildToolchainFor = pkgs: pkgs.rust-bin.stable.${rustVersionFor pkgs}.minimal;
 
       packageFor =
         system:

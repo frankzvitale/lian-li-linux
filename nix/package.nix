@@ -5,7 +5,6 @@
   buildNpmPackage,
   cmake,
   coreutils,
-  fetchurl,
   makeWrapper,
   nasm,
   pkg-config,
@@ -18,11 +17,9 @@
   libusb1,
   linuxPackages,
   nodejs_22,
-  npm-lockfile-fix,
   patchelf,
   pciutils,
   removeReferencesTo,
-  runCommand,
   udev,
   webkitgtk_4_1,
   src,
@@ -34,39 +31,13 @@
 let
   version = (builtins.fromTOML (builtins.readFile ../Cargo.toml)).workspace.package.version;
 
-  # Upstream removed this still-current lockfile in v0.8.6 to accommodate its
-  # COPR builder. Restore it so the Vue frontend remains reproducible in Nix.
-  packageLockRaw = fetchurl {
-    url = "https://raw.githubusercontent.com/sgtaziz/lian-li-linux/0f1bf17da59de6c04840b55960e72fd54203c846/crates/lianli-gui/package-lock.json";
-    hash = "sha256-LNO9zHOKV5z8+xw8LvYsqTVu4AUCxn8evCMacQ6RFxs=";
-  };
-
-  packageLock =
-    runCommand "lian-li-linux-package-lock.json"
-      {
-        nativeBuildInputs = [ npm-lockfile-fix ];
-        outputHashMode = "flat";
-        outputHashAlgo = "sha256";
-        outputHash = "sha256-6R70ifj8v+rxHVowzuRC6mb/YBiSY2lYcdZM/2D2T8U=";
-      }
-      ''
-        cp ${packageLockRaw} package-lock.json
-        chmod u+w package-lock.json
-        npm-lockfile-fix package-lock.json
-        cp package-lock.json $out
-      '';
-
   frontend = buildNpmPackage {
     pname = "lian-li-linux-frontend";
     inherit version src;
 
     sourceRoot = "source/crates/lianli-gui";
-    postPatch = ''
-      cp ${packageLock} package-lock.json
-    '';
-
     nodejs = nodejs_22;
-    npmDepsHash = "sha256-gDfltvOwP5h9mflPnulcH5u8RDGpmQS4rVmEtyPQPUg=";
+    npmDepsHash = "sha256-thewxfSah6+bvoJtXAy3xTUUOZ5fwGIZWAShOPpWk3g=";
 
     installPhase = ''
       runHook preInstall
@@ -87,7 +58,7 @@ rustPlatform.buildRustPackage {
     chmod -R u+w vendor/HDiffPatch vendor/tinyuz
   '';
 
-  cargoHash = "sha256-oUV9TXvjwhlL9YA3X23HVcUeZFK/p1W9lrlOvL/sjD8=";
+  cargoHash = "sha256-K4GOsGLleC/pNqKznK1kBq0/DpDrKMCohhVnQUD9pzE=";
 
   nativeBuildInputs = [
     cmake
